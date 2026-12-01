@@ -233,6 +233,15 @@
   color: var(--accent);
 }
 
+/* Value too wide for its tile even at the minimum font: wrap after "R$" (or anywhere as a last resort) instead of clipping. */
+.metric-card .value.is-wrapped {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+}
+
 .metric-card .value {
   margin-top: 6px;
   font-family: var(--font-mono);
@@ -648,6 +657,19 @@
   .metric-card {
     min-width: 0;
     padding: var(--space-3);
+  }
+
+  /* Home KPI band on phones: every tile visible, no horizontal cut. Five tiles = two rows of two plus one full-width tile. */
+  .metric-grid.kpi-band {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+    padding-bottom: 0;
+    scroll-snap-type: none;
+  }
+
+  .metric-grid.kpi-band > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 
   .metric-card .value {

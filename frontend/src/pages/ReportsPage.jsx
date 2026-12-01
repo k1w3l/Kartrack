@@ -13,6 +13,7 @@ import {
   fixedVariableTotals,
   formatFipeVariation,
   formatMonthLabel,
+  pdfFilterSummary,
   monthlyExpensesStacked,
   monthlyTcoSeries,
   periodBounds,
@@ -106,6 +107,16 @@ function ChartEmptyState({ message }) {
 function formatPerKm(value) {
   return value == null ? '—' : `${brl.format(value)}/km`
 }
+
+const PDF_CSS = `
+      body { font-family: Chivo, system-ui, sans-serif; color: #0f172a; margin: 24px; }
+      h4, h5, h6, h2 { margin: 0 0 8px; }
+      .card { border: 1px solid #dbe2ee; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: none; }
+      ul { margin: 0; padding-left: 18px; }
+      canvas { max-width: 100%; height: auto !important; }
+      button, .btn, .reports-tabs { display: none !important; }
+      .pdf-filter { margin: 0 0 12px; font-size: 13px; color: #334155; }
+    `
 
 export default function ReportsPage({ vehicleId, darkMode }) {
   const { toast } = useUI()
@@ -268,32 +279,43 @@ export default function ReportsPage({ vehicleId, darkMode }) {
   const compositionHasData = compositionValues.some((value) => value > 0)
 
   const exportPdf = () => {
+    const w = window.open('', '_blank')
+    if (!w) return
+    const doc = w.document
+    // about:blank may have no markup yet; create the bare document without writing any HTML string.
+    if (!doc.body) { doc.open(); doc.close() }
+
     const area = document.getElementById('reports-print-area')
-    let content = ''
+    const bodyNodes = []
     if (area) {
       const clone = area.cloneNode(true)
       const liveCanvases = area.querySelectorAll('canvas')
       clone.querySelectorAll('canvas').forEach((canvas, i) => {
-        const src = liveCanvases[i]?.toDataURL?.() || ''
         const img = document.createElement('img')
-        img.src = src
+        img.src = liveCanvases[i]?.toDataURL?.() || ''
         img.alt = ''
         img.style.maxWidth = '100%'
         canvas.replaceWith(img)
       })
-      content = clone.innerHTML
+      // Replace the filter controls with the selected period as plain text.
+      clone.querySelector('.reports-toolbar')?.replaceWith(Object.assign(document.createElement('p'), {
+        className: 'pdf-filter',
+        textContent: pdfFilterSummary({ periodMode, month, year, fromDate, toDate, includeDepreciation }),
+      }))
+      // Same content as the former clone.innerHTML: the clone's children, not the wrapper element.
+      bodyNodes.push(...Array.from(clone.childNodes).map((node) => doc.importNode(node, true)))
     }
-    const w = window.open('', '_blank')
-    if (!w) return
-    w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8" /><title>Relatórios Kartrack</title><style>
-      body { font-family: Chivo, system-ui, sans-serif; color: #0f172a; margin: 24px; }
-      h4, h5, h6, h2 { margin: 0 0 8px; }
-      .card { border: 1px solid #dbe2ee; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: none; }
-      ul { margin: 0; padding-left: 18px; }
-      canvas { max-width: 100%; height: auto !important; }
-      button, .btn, .reports-tabs { display: none !important; }
-    </style></head><body>${content}</body></html>`)
-    w.document.close()
+
+    doc.documentElement.lang = 'pt-BR'
+    const charset = doc.createElement('meta')
+    charset.setAttribute('charset', 'utf-8')
+    doc.head.appendChild(charset)
+    doc.title = 'Relatórios Kartrack'
+    const style = doc.createElement('style')
+    style.textContent = PDF_CSS
+    doc.head.appendChild(style)
+    doc.body.replaceChildren(...bodyNodes)
+
     w.focus()
     setTimeout(() => w.print(), 250)
   }

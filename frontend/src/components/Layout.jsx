@@ -126,19 +126,26 @@ export default function Layout({
           </Link>
         </div>
 
-        {vehicles.length > 0 && (
-          <select
-            className="select vehicle-switcher"
-            value={vehicleId || ''}
-            onChange={(e) => onSelectVehicle?.(Number(e.target.value))}
-            aria-label="Veículo ativo"
-            title={vehicles.find((vehicle) => Number(vehicle.id) === Number(vehicleId))?.nome || 'Veículo ativo'}
-          >
-            {vehicles.map((vehicle) => (
-              <option key={vehicle.id} value={vehicle.id}>{vehicle.nome || vehicle.placa || `Veículo ${vehicle.id}`}</option>
-            ))}
-          </select>
-        )}
+        {vehicles.length > 0 && (() => {
+          const activeName = vehicles.find((vehicle) => Number(vehicle.id) === Number(vehicleId))
+          const label = activeName?.nome || activeName?.placa || 'Veículo ativo'
+          return (
+            <div className="vehicle-switcher" title={label}>
+              {/* Visible label wraps so the full vehicle name can be read; the native select sits on top, transparent, and does the picking. */}
+              <span className="vehicle-switcher-name" aria-hidden="true">{label}</span>
+              <select
+                className="vehicle-switcher-select"
+                value={vehicleId || ''}
+                onChange={(e) => onSelectVehicle?.(Number(e.target.value))}
+                aria-label="Veículo ativo"
+              >
+                {vehicles.map((vehicle) => (
+                  <option key={vehicle.id} value={vehicle.id}>{vehicle.nome || vehicle.placa || `Veículo ${vehicle.id}`}</option>
+                ))}
+              </select>
+            </div>
+          )
+        })()}
 
         <div className="header-right" ref={userMenuRef}>
           <RemindersBell vehicleId={vehicleId} />

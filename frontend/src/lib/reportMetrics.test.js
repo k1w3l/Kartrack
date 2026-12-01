@@ -8,6 +8,8 @@ import {
   fipeSpan,
   fipeSeries,
   formatFipeVariation,
+  periodLabel,
+  pdfFilterSummary,
   buildTco,
   expensesByType,
   ticketMedioByType,
@@ -388,5 +390,24 @@ describe('fipeSeries — Focão baseline, real DBA rows (vehicle_id=1)', () => {
     assert.equal(s.insufficient, true)
     assert.equal(s.points[0].valor, 68557)
     assert.equal(s.variation, 0)
+  })
+})
+
+describe('periodLabel', () => {
+  it('period range shows dd/mm/yyyy – dd/mm/yyyy', () => {
+    assert.equal(periodLabel({ periodMode: 'periodo', fromDate: '2026-05-01', toDate: '2026-09-30' }), 'Período: 01/05/2026 – 30/09/2026')
+  })
+  it('month mode shows mm/yyyy', () => {
+    assert.equal(periodLabel({ periodMode: 'mes', month: '09', year: '2026' }), 'Período: 09/2026')
+  })
+  it('full history', () => {
+    assert.equal(periodLabel({ periodMode: 'historico' }), 'Histórico completo')
+  })
+  it('period mode without both dates falls back to the same text as the page (no range)', () => {
+    assert.equal(periodLabel({ periodMode: 'periodo', fromDate: '', toDate: '' }), 'Período: sem datas definidas')
+  })
+  it('PDF summary adds the depreciation flag', () => {
+    assert.equal(pdfFilterSummary({ periodMode: 'historico', includeDepreciation: true }), 'Histórico completo · Incluir depreciação: sim')
+    assert.equal(pdfFilterSummary({ periodMode: 'mes', month: '9', year: '2026', includeDepreciation: false }), 'Período: 09/2026 · Incluir depreciação: não')
   })
 })

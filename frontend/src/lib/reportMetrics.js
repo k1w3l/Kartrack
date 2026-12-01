@@ -291,3 +291,25 @@ export function formatMonthLabel(month) {
   if (!year || !monthPart) return String(month || '')
   return `${monthPart}/${year}`
 }
+
+function brDate(iso) {
+  const [y, m, d] = String(iso || '').slice(0, 10).split('-')
+  return y && m && d ? `${d}/${m}/${y}` : ''
+}
+
+// Plain-text description of the Reports period, used in the PDF instead of the filter controls.
+export function periodLabel({ periodMode, month, year, fromDate, toDate } = {}) {
+  let period
+  if (periodMode === 'historico') period = 'Histórico completo'
+  else if (periodMode === 'periodo') {
+    const from = brDate(fromDate)
+    const to = brDate(toDate)
+    period = from && to ? `Período: ${from} – ${to}` : 'Período: sem datas definidas'
+  } else period = `Período: ${String(month || '').padStart(2, '0')}/${year || ''}`
+  return period
+}
+
+// The two lines printed in the PDF in place of the Reports filter controls.
+export function pdfFilterSummary(options = {}) {
+  return [periodLabel(options), `Incluir depreciação: ${options.includeDepreciation ? 'sim' : 'não'}`].join(' · ')
+}

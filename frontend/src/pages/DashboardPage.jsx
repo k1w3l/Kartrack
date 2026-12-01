@@ -406,7 +406,7 @@ export default function DashboardPage({ vehicleId, currentVehicle }) {
         </div>
       </div>
 
-      <div className="metric-grid" role="list">
+      <div className="metric-grid kpi-band" role="list">
         <MetricCard icon="wallet" title="Despesas" value={brl.format(metricas.totalDespesas)} />
         <MetricCard icon="fuel" title="Abastecimentos" value={brl.format(metricas.totalAbastecimentos)} />
         <MetricCard icon="banknote" title="Custo total" value={brl.format(metricas.custoTotal)} />
