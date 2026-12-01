@@ -9,8 +9,9 @@ import {
   buildTco,
   costPerKmGroups,
   expensesByType,
-  fipeSpan,
+  fipeSeries,
   fixedVariableTotals,
+  formatFipeVariation,
   formatMonthLabel,
   monthlyExpensesStacked,
   monthlyTcoSeries,
@@ -197,7 +198,7 @@ export default function ReportsPage({ vehicleId, darkMode }) {
   const ranking = useMemo(() => rankingByLocal(filtered), [filtered])
   const top = useMemo(() => topExpenses(filtered, 5), [filtered])
   const stacked = useMemo(() => monthlyExpensesStacked(filtered), [filtered])
-  const fipePeriod = useMemo(() => fipeSpan(fipeHistory, bounds.start, bounds.end), [fipeHistory, bounds])
+  const fipeSerie = useMemo(() => fipeSeries(fipeHistory, bounds.start, bounds.end), [fipeHistory, bounds])
 
   const fuelStats = useMemo(() => {
     const consumos = fuelRecordsWithoutFirst.map((r) => Number(r.consumo_km_l)).filter((v) => Number.isFinite(v) && v >= 0)
@@ -247,22 +248,10 @@ export default function ReportsPage({ vehicleId, darkMode }) {
     }
   }, [fuelRecordsWithoutFirst, periodMode])
 
-  const fipeVariacao = useMemo(() => {
-    const monthlyMap = {}
-    ;[...fipeHistory].sort((a, b) => String(a.data).localeCompare(String(b.data))).forEach((p) => {
-      const monthKey = String(p.data).slice(0, 7)
-      monthlyMap[monthKey] = Number(p.valor || 0)
-    })
-    const points = Object.entries(monthlyMap).map(([month, valor]) => ({ month, valor }))
-    const variation = points.map((point, index) => {
-      if (index === 0) return 0
-      return point.valor - points[index - 1].valor
-    })
-    return {
-      labels: points.map((p) => p.month.split('-').reverse().join('/')),
-      valores: variation,
-    }
-  }, [fipeHistory])
+  const fipeChart = useMemo(() => ({
+    labels: fipeSerie.points.map((p) => formatMonthLabel(p.month)),
+    valores: fipeSerie.points.map((p) => p.valor),
+  }), [fipeSerie])
 
   const theme = getChartTheme(darkMode)
   const palette = chartPalette(theme)
@@ -279,7 +268,21 @@ export default function ReportsPage({ vehicleId, darkMode }) {
   const compositionHasData = compositionValues.some((value) => value > 0)
 
   const exportPdf = () => {
-    const content = document.getElementById('reports-print-area')?.innerHTML || ''
+    const area = document.getElementById('reports-print-area')
+    let content = ''
+    if (area) {
+      const clone = area.cloneNode(true)
+      const liveCanvases = area.querySelectorAll('canvas')
+      clone.querySelectorAll('canvas').forEach((canvas, i) => {
+        const src = liveCanvases[i]?.toDataURL?.() || ''
+        const img = document.createElement('img')
+        img.src = src
+        img.alt = ''
+        img.style.maxWidth = '100%'
+        canvas.replaceWith(img)
+      })
+      content = clone.innerHTML
+    }
     const w = window.open('', '_blank')
     if (!w) return
     w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8" /><title>Relatórios Kartrack</title><style>
@@ -606,23 +609,25 @@ export default function ReportsPage({ vehicleId, darkMode }) {
       {activeTab === 'fipe' && (
         <div className="stack-lg" role="tabpanel">
           <div className="metric-grid">
-            <MetricCard icon="tags" title="FIPE início" value={fipePeriod.startPoint ? brl.format(fipePeriod.startPoint.valor) : '—'} />
-            <MetricCard icon="tags" title="FIPE fim" value={fipePeriod.endPoint ? brl.format(fipePeriod.endPoint.valor) : '—'} />
             <MetricCard
               icon="lineChart"
-              title="Delta do recorte"
-              value={brl.format(fipePeriod.depreciation)}
-              hint={fipePeriod.insufficient ? 'Sem série FIPE no período' : 'Queda de valor é custo positivo'}
+              title="Variação no período"
+              value={fipeSerie.insufficient ? '—' : formatFipeVariation(fipeSerie.variation, fipeSerie.variationPct)}
+              hint={fipeSerie.insufficient ? (fipeSerie.points.length ? 'São necessárias ao menos duas leituras FIPE para calcular a variação' : 'Sem leituras FIPE no período') : 'Último valor menos o primeiro do período'}
             />
+            <MetricCard icon="tags" title="FIPE inicial" value={fipeSerie.points[0] ? brl.format(fipeSerie.points[0].valor) : '—'} />
+            <MetricCard icon="tags" title="FIPE final" value={fipeSerie.points.length ? brl.format(fipeSerie.points[fipeSerie.points.length - 1].valor) : '—'} />
           </div>
-          {fipeVariacao.labels.length > 1 ? (
+          {fipeChart.labels.length > 1 ? (
             <div className="card">
-              <h2 className="section-title"><Icon name="lineChart" size={16} />Variação mensal da FIPE</h2>
+              <h2 className="section-title"><Icon name="lineChart" size={16} />Valor FIPE no período</h2>
               <div className="chart-box">
-                <Line data={{ labels: fipeVariacao.labels, datasets: [{ label: 'Variação mensal (R$)', data: fipeVariacao.valores, borderColor: theme.amber, backgroundColor: theme.amber, tension: 0.25 }] }} options={buildChartOptions(theme)} />
+                <Line data={{ labels: fipeChart.labels, datasets: [{ label: 'Valor FIPE (R$)', data: fipeChart.valores, borderColor: theme.amber, backgroundColor: theme.amber, tension: 0.25 }] }} options={buildChartOptions(theme)} />
               </div>
             </div>
-          ) : <ChartEmptyState message="Sem histórico FIPE suficiente." />}
+          ) : fipeChart.labels.length === 1 ? (
+            <div className="alert alert-info">Há uma única leitura FIPE no período ({brl.format(fipeSerie.points[0].valor)}). São necessárias ao menos duas para o gráfico de variação.</div>
+          ) : <ChartEmptyState message="Sem histórico FIPE no período." />}
         </div>
       )}
     </div>

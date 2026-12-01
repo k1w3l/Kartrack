@@ -643,6 +643,30 @@
   margin-top: var(--space-2);
 }
 
+/* Mobile (<1200px): keep every KPI value and vehicle name inside its tile. Desktop rules above are unchanged. */
+@media (max-width: 1199.98px) {
+  .metric-card {
+    min-width: 0;
+    padding: var(--space-3);
+  }
+
+  .metric-card .value {
+    font-size: 0.85rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .vehicle-strip-meta h2 {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .vehicle-kpis span {
+    overflow-wrap: anywhere;
+  }
+}
+
 @media (max-width: 1199.98px) {
   .vehicle-strip {
     grid-template-columns: 72px minmax(0, 1fr);

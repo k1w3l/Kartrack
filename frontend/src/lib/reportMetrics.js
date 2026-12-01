@@ -102,6 +102,37 @@ export function fipeSpan(fipeHistory, start, end) {
   }
 }
 
+// One FIPE point per calendar month: the last reading of that month INSIDE [start, end].
+// Readings outside the period are ignored, so a month cut by the bounds uses its last in-period reading.
+export function fipeSeries(fipeHistory, start, end) {
+  const inPeriod = sortedFipe(fipeHistory)
+    .filter((point) => (!start || isoDay(point.data) >= isoDay(start)) && (!end || isoDay(point.data) <= isoDay(end)))
+  const byMonth = new Map()
+  inPeriod.forEach((point) => {
+    byMonth.set(monthKey(point.data), { data: isoDay(point.data), month: monthKey(point.data), valor: Number(point.valor || 0) })
+  })
+  const points = [...byMonth.values()]
+  if (points.length < 2) {
+    return { points, variation: 0, variationPct: 0, insufficient: true }
+  }
+  const first = points[0].valor
+  const last = points[points.length - 1].valor
+  const variation = last - first
+  return {
+    points,
+    variation,
+    variationPct: first === 0 ? 0 : (variation / first) * 100,
+    insufficient: false,
+  }
+}
+
+const FIPE_BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0, signDisplay: 'exceptZero' })
+const FIPE_PCT = new Intl.NumberFormat('pt-BR', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' })
+
+export function formatFipeVariation(variation, variationPct) {
+  return `${FIPE_BRL.format(variation)} (${FIPE_PCT.format(variationPct / 100)})`.replace(/\u00a0/g, ' ')
+}
+
 export function buildTco({ records, fipeHistory, includeDepreciation, periodStart, periodEnd }) {
   const km = periodKm(records)
   const fuel = sumFuel(records)

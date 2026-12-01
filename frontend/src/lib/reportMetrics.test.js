@@ -6,6 +6,8 @@ import {
   sumFuel,
   sumExpenses,
   fipeSpan,
+  fipeSeries,
+  formatFipeVariation,
   buildTco,
   expensesByType,
   ticketMedioByType,
@@ -243,5 +245,148 @@ describe('monthlyTcoSeries', () => {
     assert.equal(august.disbursement, 200)
     assert.equal(august.depreciation, 1000)
     assert.equal(august.realCost, 1200)
+  })
+})
+
+describe('fipeSeries', () => {
+  const history = [
+    { data: '2026-06-02', valor: 80000 },
+    { data: '2026-07-02', valor: 79000 },
+    { data: '2026-08-04', valor: 77000 },
+    { data: '2026-08-20', valor: 76800 },
+  ]
+
+  it('keeps one point per month (last reading of the month) and variation = last month minus first month', () => {
+    const s = fipeSeries(history, '2026-07-01', '2026-08-31')
+    assert.deepEqual(s.points.map((p) => p.month), ['2026-07', '2026-08'])
+    assert.deepEqual(s.points.map((p) => p.valor), [79000, 76800])
+    assert.equal(s.variation, -2200)
+    assert.equal(s.insufficient, false)
+    assert.ok(Math.abs(s.variationPct - (-2200 / 79000 * 100)) < 1e-9)
+  })
+
+  it('uses the whole history when bounds are null (historico), one point per month', () => {
+    const s = fipeSeries(history, null, null)
+    assert.deepEqual(s.points.map((p) => p.month), ['2026-06', '2026-07', '2026-08'])
+    assert.equal(s.variation, 76800 - 80000)
+  })
+
+  it('groups several readings in one month into the last one, regardless of how many', () => {
+    const daily = [
+      { data: '2026-03-24', valor: 72272 },
+      { data: '2026-03-25', valor: 72272 },
+      { data: '2026-03-30', valor: 72100 },
+      { data: '2026-04-02', valor: 72000 },
+    ]
+    const s = fipeSeries(daily, null, null)
+    assert.deepEqual(s.points.map((p) => [p.month, p.data, p.valor]), [
+      ['2026-03', '2026-03-30', 72100],
+      ['2026-04', '2026-04-02', 72000],
+    ])
+    assert.equal(s.variation, 72000 - 72100)
+  })
+
+  it('a month cut by the period bounds uses its last in-period reading, not readings outside it', () => {
+    const readings = [
+      { data: '2026-05-03', valor: 71000 },
+      { data: '2026-05-20', valor: 70800 },
+      { data: '2026-05-31', valor: 70500 },
+      { data: '2026-06-15', valor: 70000 },
+    ]
+    // Period starts on 10/05: May's in-period readings are 05-20 and 05-31; 05-03 is ignored.
+    const s = fipeSeries(readings, '2026-05-10', '2026-06-30')
+    assert.deepEqual(s.points.map((p) => [p.month, p.valor]), [['2026-05', 70500], ['2026-06', 70000]])
+    assert.equal(s.variation, -500)
+  })
+
+  it('a period ending mid-month takes the last in-period reading of that month', () => {
+    const readings = [
+      { data: '2026-08-02', valor: 200 },
+      { data: '2026-08-15', valor: 190 },
+      { data: '2026-08-28', valor: 180 },
+    ]
+    const s = fipeSeries(readings, '2026-08-01', '2026-08-20')
+    assert.deepEqual(s.points.map((p) => [p.month, p.data, p.valor]), [['2026-08', '2026-08-15', 190]])
+    assert.equal(s.insufficient, true)
+  })
+
+  it('includes readings on the boundary days', () => {
+    const s = fipeSeries(history, '2026-08-04', '2026-08-20')
+    assert.deepEqual(s.points.map((p) => p.data), ['2026-08-20'])
+  })
+
+  it('is insufficient with a single month in the period and keeps that value, no delta', () => {
+    const s = fipeSeries(history, '2026-06-01', '2026-06-30')
+    assert.equal(s.insufficient, true)
+    assert.equal(s.variation, 0)
+    assert.equal(s.variationPct, 0)
+    assert.equal(s.points.length, 1)
+    assert.equal(s.points[0].valor, 80000)
+  })
+
+  it('is insufficient with several readings all in one month', () => {
+    const s = fipeSeries([{ data: '2026-09-01', valor: 68600 }, { data: '2026-09-30', valor: 68557 }], '2026-09-01', '2026-09-30')
+    assert.equal(s.insufficient, true)
+    assert.equal(s.points.length, 1)
+    assert.equal(s.points[0].valor, 68557)
+  })
+
+  it('is insufficient with no reading in the period', () => {
+    const s = fipeSeries(history, '2025-01-01', '2025-01-31')
+    assert.equal(s.insufficient, true)
+    assert.equal(s.points.length, 0)
+  })
+
+  it('reports a rise as positive variation', () => {
+    const s = fipeSeries([{ data: '2026-07-02', valor: 70000 }, { data: '2026-08-04', valor: 72000 }], '2026-07-01', '2026-08-31')
+    assert.equal(s.variation, 2000)
+  })
+
+  it('does not divide by zero when the first month is zero', () => {
+    const s = fipeSeries([{ data: '2026-07-02', valor: 0 }, { data: '2026-08-04', valor: 500 }], null, null)
+    assert.equal(s.variationPct, 0)
+  })
+})
+
+describe('formatFipeVariation', () => {
+  it('formats a drop in pt-BR with whole reais and one-decimal percent', () => {
+    assert.equal(formatFipeVariation(-3200, -3.8), '-R$ 3.200 (-3,8%)')
+  })
+
+  it('formats a rise with an explicit plus sign', () => {
+    assert.equal(formatFipeVariation(1000, 2.5), '+R$ 1.000 (+2,5%)')
+  })
+
+  it('formats zero without a sign', () => {
+    assert.equal(formatFipeVariation(0, 0), 'R$ 0 (0,0%)')
+  })
+})
+
+describe('fipeSeries — Focão baseline, real DBA rows (vehicle_id=1)', () => {
+  const raw = [
+    { data: '2026-03-24', valor: 72272 }, { data: '2026-03-25', valor: 72272 }, { data: '2026-03-26', valor: 72272 },
+    { data: '2026-03-27', valor: 72272 }, { data: '2026-03-28', valor: 72272 }, { data: '2026-03-29', valor: 72272 },
+    { data: '2026-03-30', valor: 72272 }, { data: '2026-04-02', valor: 72272 },
+    { data: '2026-05-04', valor: 70935 }, { data: '2026-06-02', valor: 73257 }, { data: '2026-07-02', valor: 72278 },
+    { data: '2026-08-04', valor: 71044 }, { data: '2026-09-02', valor: 68557 }, { data: '2026-11-03', valor: 70253 },
+  ]
+  it('histórico: -R$ 2.019 (-2,8%), 03/2026…11/2026 one point per month, no 10/2026', () => {
+    const s = fipeSeries(raw, null, null)
+    assert.deepEqual(s.points.map((p) => p.month), ['2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-11'])
+    assert.equal(s.points[0].valor, 72272)
+    assert.equal(s.variation, -2019)
+    assert.equal(formatFipeVariation(s.variation, s.variationPct), '-R$ 2.019 (-2,8%)')
+  })
+  it('interval 01/05–30/09: -R$ 2.378 (-3,4%), from 70.935 (05/2026) to 68.557 (09/2026)', () => {
+    const s = fipeSeries(raw, '2026-05-01', '2026-09-30')
+    assert.deepEqual(s.points.map((p) => p.month), ['2026-05', '2026-06', '2026-07', '2026-08', '2026-09'])
+    assert.equal(s.variation, -2378)
+    assert.equal(formatFipeVariation(s.variation, s.variationPct), '-R$ 2.378 (-3,4%)')
+  })
+  it('September alone: single value 68.557, insufficient, no delta', () => {
+    const s = fipeSeries(raw, '2026-09-01', '2026-09-30')
+    assert.equal(s.insufficient, true)
+    assert.equal(s.points[0].valor, 68557)
+    assert.equal(s.variation, 0)
   })
 })

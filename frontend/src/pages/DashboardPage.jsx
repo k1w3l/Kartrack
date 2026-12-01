@@ -380,7 +380,7 @@ export default function DashboardPage({ vehicleId, currentVehicle }) {
             <div className="vehicle-thumb"><Icon name="car" size={28} /></div>
           )}
           <div className="vehicle-strip-meta">
-            <h2>{currentVehicle?.nome || 'Não definido'}</h2>
+            <h2 title={currentVehicle?.nome || undefined}>{currentVehicle?.nome || 'Não definido'}</h2>
             <p className="muted small">{currentVehicle?.marca} {currentVehicle?.modelo} • {currentVehicle?.ano}</p>
             <div className="vehicle-kpis">
               <span>Placa <strong className="plate">{currentVehicle?.placa || '-'}</strong></span>
